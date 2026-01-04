@@ -1,7 +1,7 @@
 let provider, signer, contract;
 
 
-const CONTRACT_ADDRESS = "0x742a867C0C0A564aB6acAbEb03277C9bAD0aF93E";
+const CONTRACT_ADDRESS = "0x4adaB36b5A90eA66d0Bc8e072ea7E4abf3b834e3";
 const ABI = 
 [
 	{
@@ -449,47 +449,126 @@ const ABI =
 	}
 ]
 ;
-
-
+/* =========================
+   CONNECT WALLET
+========================= */
 async function connect() {
-provider = new ethers.BrowserProvider(window.ethereum);
-await provider.send("eth_requestAccounts", []);
-signer = await provider.getSigner();
-contract = new ethers.Contract(CONTRACT_ADDRESS, ABI, signer);
-alert("Connecté !");
+  if (!window.ethereum) {
+    alert("MetaMask non détecté");
+    return;
+  }
+
+  provider = new ethers.BrowserProvider(window.ethereum);
+  await provider.send("eth_requestAccounts", []);
+  signer = await provider.getSigner();
+  contract = new ethers.Contract(CONTRACT_ADDRESS, ABI, signer);
+
+  document.getElementById("status").innerText =
+    "🟢 Connected: " + (await signer.getAddress());
 }
 
-
-async function getBalance() {
-const bal = await contract.getBalance();
-document.getElementById("balance").innerText = ethers.formatEther(bal) + " ETH";
+/* =========================
+   TREASURY BALANCE
+========================= */
+async function getTreasury() {
+  const bal = await contract.getBalance();
+  document.getElementById("treasury").innerText =
+    ethers.formatEther(bal) + " ETH";
 }
 
+/* =========================
+   CREATE PROPOSAL
+========================= */
+async function createProposal() {
+  const amount = document.getElementById("amount").value;
+  const recipient = document.getElementById("recipient").value;
+  const duration = document.getElementById("duration").value;
+  const description = document.getElementById("description").value;
 
-async function getProposals() {
-const count = await contract.getProposalCount();
-const ul = document.getElementById("proposals");
-ul.innerHTML = "";
+  const tx = await contract.createProposal(
+    ethers.parseEther(amount),
+    recipient,
+    description,
+    duration
+  );
 
-
-for (let i = 0; i < count; i++) {
-const p = await contract.proposals(i);
-const li = document.createElement("li");
-li.innerText = `#${i} | ${ethers.formatEther(p[1])} ETH | votes +${p[6]} / -${p[7]} | executed: ${p[5]}`;
-ul.appendChild(li);
+  await tx.wait();
+  alert("✅ Proposal créée");
 }
+
+/* =========================
+   LIST PROPOSALS
+========================= */
+async function listProposals() {
+  const count = await contract.getProposalCount();
+  const ul = document.getElementById("proposals");
+  ul.innerHTML = "";
+
+  for (let i = 0; i < count; i++) {
+    const p = await contract.proposals(i);
+
+    const li = document.createElement("li");
+    li.innerText = `
+#${p.id} | ${ethers.formatEther(p.amount)} ETH
+→ votes 👍 ${p.votesFor} / 👎 ${p.votesAgainst}
+→ executed: ${p.executed}
+    `;
+    ul.appendChild(li);
+  }
 }
 
-
+/* =========================
+   VOTE
+========================= */
 async function vote(support) {
-const id = document.getElementById("voteId").value;
-await contract.vote(id, support);
-alert("Vote envoyé");
+  const id = document.getElementById("voteId").value;
+
+  const tx = await contract.vote(id, support);
+  await tx.wait();
+
+  alert("🗳 Vote envoyé");
+}
+async function showVotes() {
+  const id = document.getElementById("votesId").value;
+  const votes = await contract.getVotes(id);
+
+  document.getElementById("votesResult").innerText =
+    `👍 FOR: ${votes.forVotes} | 👎 AGAINST: ${votes.againstVotes}`;
 }
 
 
-async function execute() {
-const id = document.getElementById("execId").value;
-await contract.executeProposal(id);
-alert("Proposition exécutée");
+/* =========================
+   EXECUTE PROPOSAL
+========================= */
+async function executeProposal() {
+  const id = document.getElementById("execId").value;
+
+  const tx = await contract.executeProposal(id);
+  await tx.wait();
+
+  alert("⚡ Proposition exécutée");
+}
+
+/* =========================
+   MEMBERS (OWNER)
+========================= */
+async function addMember() {
+  const addr = document.getElementById("memberAddr").value;
+  const tx = await contract.addMember(addr);
+  await tx.wait();
+  alert("👤 Membre ajouté");
+}
+
+async function removeMember() {
+  const addr = document.getElementById("memberAddr").value;
+  const tx = await contract.removeMember(addr);
+  await tx.wait();
+  alert("❌ Membre supprimé");
+}
+async function checkMember() {
+  const addr = document.getElementById("checkAddr").value;
+  const isMember = await contract.isMember(addr);
+
+  document.getElementById("memberStatus").innerText =
+    isMember ? "✅ This address is a member" : "❌ Not a member";
 }
